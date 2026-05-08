@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Supermarket Management System{% endblock %}
+
+{% block content %}
+<div class="dashboard-container">
+    <h2>Dashboard</h2>
+
+    <div class="stats-grid">
+        <!-- Inventory Stats -->
+        <div class="stat-card inventory-card">
+            <div class="stat-icon">📦</div>
+            <div class="stat-content">
+                <h3>Total Products</h3>
+                <p class="stat-value" id="total-products">{{ stats.inventory.total_products }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card inventory-card">
+            <div class="stat-icon">📊</div>
+            <div class="stat-content">
+                <h3>Total Items in Stock</h3>
+                <p class="stat-value" id="total-items">{{ stats.inventory.total_items }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card inventory-card">
+            <div class="stat-icon">💰</div>
+            <div class="stat-content">
+                <h3>Inventory Value</h3>
+                <p class="stat-value">${{ stats.inventory.total_value }}</p>
+            </div>
+        </div>
+
+        <!-- Checkout Stats -->
+        <div class="stat-card checkout-card">
+            <div class="stat-icon">💳</div>
+            <div class="stat-content">
+                <h3>Total Revenue</h3>
+                <p class="stat-value">${{ stats.checkout.total_revenue }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card checkout-card">
+            <div class="stat-icon">🧾</div>
+            <div class="stat-content">
+                <h3>Transactions</h3>
+                <p class="stat-value" id="total-transactions">{{ stats.checkout.total_transactions }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card checkout-card">
+            <div class="stat-icon">💵</div>
+            <div class="stat-content">
+                <h3>Avg Transaction</h3>
+                <p class="stat-value">${{ stats.checkout.average_transaction }}</p>
+            </div>
+        </div>
+
+        <!-- Alerts -->
+        <div class="stat-card alert-card">
+            <div class="stat-icon">⚠️</div>
+            <div class="stat-content">
+                <h3>Low Stock Products</h3>
+                <p class="stat-value" id="low-stock">{{ stats.inventory.low_stock_count }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card alert-card">
+            <div class="stat-icon">🗓️</div>
+            <div class="stat-content">
+                <h3>Products Near Expiry</h3>
+                <p class="stat-value" id="near-expiry">{{ stats.inventory.near_expiry_count }}</p>
+            </div>
+        </div>
+
+        <div class="stat-card alert-card">
+            <div class="stat-icon">🚫</div>
+            <div class="stat-content">
+                <h3>Expired Products</h3>
+                <p class="stat-value" id="expired">{{ stats.inventory.expired_count }}</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Actions -->
+    <div class="quick-actions">
+        <h3>Quick Actions</h3>
+        <div class="action-buttons">
+            <button class="btn btn-primary" onclick="window.location.href='/products'">Manage Products</button>
+            <button class="btn btn-success" onclick="window.location.href='/checkout'">Checkout</button>
+            <button class="btn btn-info" onclick="window.location.href='/analytics'">View Reports</button>
+            <button class="btn btn-secondary" onclick="refreshDashboard()">Refresh</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    function refreshDashboard() {
+        location.reload();
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics - Supermarket Management System{% endblock %}
+
+{% block content %}
+<div class="analytics-container">
+    <h2>Analytics & Reports</h2>
+
+    <!-- Summary Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h4>Total Sales</h4>
+            <p class="value">${{ report.sales.total_revenue }}</p>
+            <p class="label">{{ report.sales.total_sales }} transactions</p>
+        </div>
+        <div class="stat-card">
+            <h4>Avg Transaction</h4>
+            <p class="value">${{ report.sales.average_transaction }}</p>
+            <p class="label">per customer</p>
+        </div>
+        <div class="stat-card">
+            <h4>Total Products</h4>
+            <p class="value">{{ report.inventory.total_products }}</p>
+            <p class="label">items in inventory</p>
+        </div>
+        <div class="stat-card">
+            <h4>Inventory Value</h4>
+            <p class="value">${{ report.inventory.total_value }}</p>
+            <p class="label">total worth</p>
+        </div>
+    </div>
+
+    <!-- Sales Report -->
+    <div class="section">
+        <h3>Recent Transactions</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Customer ID</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for transaction in report.sales.transactions %}
+                <tr>
+                    <td>#{{ transaction.id }}</td>
+                    <td>{{ transaction.customer_id }}</td>
+                    <td>${{ "%.2f"|format(transaction.total_amount) }}</td>
+                    <td><span class="badge badge-{{ 'success' if transaction.status == 'completed' else 'danger' }}">{{
+                            transaction.status }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Top Selling Products -->
+    <div class="section-grid">
+        <div class="section">
+            <h3>Top Selling Products</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Sales</th>
+                        <th>Revenue</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in report.inventory.top_selling %}
+                    <tr>
+                        <td>{{ product.name }}</td>
+                        <td>{{ product.sales_count }}</td>
+                        <td>${{ "%.2f"|format(product.total_revenue) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Products Near Expiry -->
+        <div class="section">
+            <h3>Products Near Expiry</h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Days Left</th>
+                        <th>Quantity</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in report.inventory.near_expiry %}
+                    <tr>
+                        <td>{{ product.name }}</td>
+                        <td><span class="badge badge-warning">{{ product.expiry_days }}</span></td>
+                        <td>{{ product.quantity }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Low Stock Products -->
+    <div class="section">
+        <h3>Low Stock Products</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Product</th>
+                    <th>Current Stock</th>
+                    <th>Price</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in report.inventory.low_stock %}
+                <tr>
+                    <td>{{ product.name }}</td>
+                    <td>{{ product.quantity }}</td>
+                    <td>${{ "%.2f"|format(product.price) }}</td>
+                    <td><span class="badge badge-info">Low Stock</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Cashier Performance -->
+    <div class="section">
+        <h3>Cashier Performance</h3>
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Cashier</th>
+                    <th>Transactions</th>
+                    <th>Total Revenue</th>
+                    <th>Avg Transaction</th>
+                    <th>Queue Length</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cashier in report.cashier_performance %}
+                <tr>
+                    <td>{{ cashier.name }}</td>
+                    <td>{{ cashier.total_transactions }}</td>
+                    <td>${{ "%.2f"|format(cashier.total_revenue) }}</td>
+                    <td>${{ "%.2f"|format(cashier.average_transaction) }}</td>
+                    <td>{{ cashier.queue_length }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="action-section">
+        <button class="btn btn-primary" onclick="exportReport()">Export Report</button>
+        <button class="btn btn-secondary" onclick="window.print()">Print</button>
+    </div>
+</div>
+
+<script>
+    function exportReport() {
+        alert('Report export feature coming soon!');
+    }
+</script>
+{% endblock %}

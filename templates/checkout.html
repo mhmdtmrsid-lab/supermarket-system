@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block title %}Checkout - Supermarket Management System{% endblock %}
+
+{% block content %}
+<div class="checkout-container">
+    <h2>Checkout System</h2>
+
+    <div class="checkout-grid">
+        <!-- Cashier Selection -->
+        <div class="form-section">
+            <h3>Select Cashier</h3>
+            <select id="cashier-select" class="form-control">
+                <option value="">-- Select Cashier --</option>
+                {% for cashier in cashiers %}
+                <option value="{{ cashier.id }}">{{ cashier.name }} (Queue: {{ cashier.queue.size() }})</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-info" onclick="getShortestQueue()">Auto-Select Shortest Queue</button>
+        </div>
+
+        <!-- Transaction Form -->
+        <div class="form-section">
+            <h3>Process Transaction</h3>
+            <div class="form-grid">
+                <input type="number" id="customer-id" placeholder="Customer ID" value="0">
+                <input type="number" id="product-id" placeholder="Product ID" required>
+                <input type="number" id="quantity" placeholder="Quantity" required>
+                <button class="btn btn-primary" onclick="processCheckout()">Process</button>
+                <button class="btn btn-danger" onclick="undoTransaction()">Undo Last</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cashiers Status -->
+    <div class="section">
+        <h3>Cashiers Status</h3>
+        <div id="cashiers-status" class="cashiers-grid">
+            <!-- Loaded via JavaScript -->
+        </div>
+    </div>
+
+    <!-- Recent Transactions -->
+    <div class="section">
+        <h3>Recent Transactions</h3>
+        <table class="transactions-table">
+            <thead>
+                <tr>
+                    <th>Transaction ID</th>
+                    <th>Customer ID</th>
+                    <th>Amount</th>
+                    <th>Payment</th>
+                    <th>Status</th>
+                    <th>Cashier</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody id="transactions-table">
+                <tr>
+                    <td colspan="7">Loading...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // Load cashiers status
+    function loadCashiersStatus() {
+        fetch('/api/cashiers')
+            .then(res => res.json())
+            .then(data => {
+                const container = document.getElementById('cashiers-status');
+                container.innerHTML = '';
+                data.data.forEach(cashier => {
+                    container.innerHTML += `
+                <div class="cashier-card">
+                    <h4>${cashier.name}</h4>
+                    <p>Queue Length: <strong>${cashier.queue_length}</strong></p>
+                    <p>Transactions: <strong>${cashier.total_transactions}</strong></p>
+                    <p>Revenue: <strong>$${cashier.total_revenue.toFixed(2)}</strong></p>
+                    <p>Avg Transaction: <strong>$${cashier.average_transaction.toFixed(2)}</strong></p>
+                </div>
+            `;
+                });
+            });
+    }
+
+    function getShortestQueue() {
+        fetch('/api/cashiers/shortest-queue')
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('cashier-select').value = data.data.id;
+                alert(`Shortest queue: ${data.data.name} (${data.data.queue_length} customers)`);
+            });
+    }
+
+    function processCheckout() {
+        const cashierId = document.getElementById('cashier-select').value;
+        const customerId = document.getElementById('customer-id').value || 0;
+        const productId = document.getElementById('product-id').value;
+        const quantity = document.getElementById('quantity').value;
+
+        if (!cashierId || !productId || !quantity) {
+            alert('Please fill all fields');
+            return;
+        }
+
+        fetch('/api/checkout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                cashier_id: cashierId,
+                customer_id: customerId,
+                product_id: productId,
+                quantity: quantity
+            })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert('Checkout successful! Transaction ID: ' + data.data.id);
+                    document.getElementById('product-id').value = '';
+                    document.getElementById('quantity').value = '';
+                    loadTransactions();
+                    loadCashiersStatus();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            })
+            .catch(err => alert('Error: ' + err));
+    }
+
+    function undoTransaction() {
+        const cashierId = document.getElementById('cashier-select').value;
+        if (!cashierId) {
+            alert('Please select a cashier');
+            return;
+        }
+
+        fetch(`/api/checkout/undo/${cashierId}`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert('Transaction undone!');
+                    loadTransactions();
+                    loadCashiersStatus();
+                }
+            });
+    }
+
+    function loadTransactions() {
+        fetch('/api/transactions')
+            .then(res => res.json())
+            .then(data => {
+                const tbody = document.getElementById('transactions-table');
+                tbody.innerHTML = '';
+                data.data.reverse().slice(0, 10).forEach(t => {
+                    const time = new Date(t.timestamp).toLocaleTimeString();
+                    tbody.innerHTML += `
+                <tr>
+                    <td>#${t.id}</td>
+                    <td>${t.customer_id}</td>
+                    <td>$${t.total_amount.toFixed(2)}</td>
+                    <td>${t.payment_method || 'N/A'}</td>
+                    <td><span class="badge badge-${t.status === 'completed' ? 'success' : 'danger'}">${t.status}</span></td>
+                    <td>${t.cashier_id}</td>
+                    <td>${time}</td>
+                </tr>
+            `;
+                });
+            });
+    }
+
+    // Initial load
+    loadCashiersStatus();
+    loadTransactions();
+
+    // Auto-refresh every 5 seconds
+    setInterval(() => {
+        loadCashiersStatus();
+        loadTransactions();
+    }, 5000);
+</script>
+{% endblock %}

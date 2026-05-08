@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+
+{% block title %}Products - Supermarket Management System{% endblock %}
+
+{% block content %}
+<div class="products-container">
+    <h2>Products Management</h2>
+
+    <!-- Add Product Form -->
+    <div class="form-section">
+        <h3>Add New Product</h3>
+        <form id="add-product-form" class="form-grid">
+            <input type="text" id="barcode" placeholder="Barcode" required>
+            <input type="text" id="name" placeholder="Product Name" required>
+            <input type="number" id="price" placeholder="Price" step="0.01" required>
+            <input type="number" id="quantity" placeholder="Quantity" required>
+            <input type="date" id="expiry_date" placeholder="Expiry Date">
+            <button type="submit" class="btn btn-primary">Add Product</button>
+        </form>
+    </div>
+
+    <!-- Search Section -->
+    <div class="search-section">
+        <h3>Search Products</h3>
+        <div class="search-grid">
+            <input type="text" id="search-barcode" placeholder="Search by Barcode">
+            <input type="text" id="search-name" placeholder="Search by Name">
+            <button class="btn btn-info" onclick="searchProducts()">Search</button>
+        </div>
+    </div>
+
+    <!-- Products Table -->
+    <div class="table-section">
+        <h3>Products List</h3>
+        <table class="products-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Barcode</th>
+                    <th>Name</th>
+                    <th>Price</th>
+                    <th>Quantity</th>
+                    <th>Sales</th>
+                    <th>Expiry Days</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="products-table-body">
+                {% for product in products %}
+                <tr>
+                    <td>{{ product.id }}</td>
+                    <td>{{ product.barcode }}</td>
+                    <td>{{ product.name }}</td>
+                    <td>${{ "%.2f"|format(product.price) }}</td>
+                    <td>{{ product.quantity }}</td>
+                    <td>{{ product.sales_count }}</td>
+                    <td>{{ product.get_expiry_days() }}</td>
+                    <td>
+                        {% if product.is_expired() %}
+                        <span class="badge badge-danger">Expired</span>
+                        {% elif product.is_near_expiry() %}
+                        <span class="badge badge-warning">Near Expiry</span>
+                        {% elif product.quantity < 10 %} <span class="badge badge-info">Low Stock</span>
+                            {% else %}
+                            <span class="badge badge-success">OK</span>
+                            {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-info" onclick="editProduct({{ product.id }})">Edit</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteProduct({{ product.id }})">Delete</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Top Selling Products -->
+    <div class="section-grid">
+        <div class="section">
+            <h3>Top 5 Selling Products</h3>
+            <table class="simple-table">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Sales</th>
+                        <th>Revenue</th>
+                    </tr>
+                </thead>
+                <tbody id="top-selling">
+                    <tr>
+                        <td colspan="3">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <h3>Products Near Expiry</h3>
+            <table class="simple-table">
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Days Left</th>
+                        <th>Quantity</th>
+                    </tr>
+                </thead>
+                <tbody id="near-expiry">
+                    <tr>
+                        <td colspan="3">Loading...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('add-product-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+
+        const data = {
+            barcode: document.getElementById('barcode').value,
+            name: document.getElementById('name').value,
+            price: document.getElementById('price').value,
+            quantity: document.getElementById('quantity').value,
+            expiry_date: document.getElementById('expiry_date').value
+        };
+
+        fetch('/api/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert('Product added successfully!');
+                    location.reload();
+                }
+            })
+            .catch(err => alert('Error: ' + err));
+    });
+
+    function deleteProduct(productId) {
+        if (confirm('Are you sure?')) {
+            fetch(`/api/products/${productId}`, { method: 'DELETE' })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        alert('Product deleted!');
+                        location.reload();
+                    }
+                });
+        }
+    }
+
+    function searchProducts() {
+        const barcode = document.getElementById('search-barcode').value;
+        const name = document.getElementById('search-name').value;
+
+        if (barcode) {
+            fetch(`/api/products/search/barcode/${barcode}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        console.log('Found:', data.data);
+                        alert('Product found: ' + data.data.name);
+                    }
+                });
+        }
+    }
+
+    // Load top selling and near expiry products
+    fetch('/api/products/top-selling?n=5')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('top-selling');
+            tbody.innerHTML = '';
+            data.data.forEach(p => {
+                tbody.innerHTML += `<tr><td>${p.name}</td><td>${p.sales_count}</td><td>$${p.total_revenue.toFixed(2)}</td></tr>`;
+            });
+        });
+
+    fetch('/api/products/near-expiry?n=5')
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById('near-expiry');
+            tbody.innerHTML = '';
+            data.data.forEach(p => {
+                tbody.innerHTML += `<tr><td>${p.name}</td><td>${p.expiry_days}</td><td>${p.quantity}</td></tr>`;
+            });
+        });
+</script>
+{% endblock %}
