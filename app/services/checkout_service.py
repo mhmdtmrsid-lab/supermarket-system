@@ -1,6 +1,6 @@
 """Checkout Service"""
 from datetime import datetime
-from app.models import Cashier, Transaction
+from app.models import Cashier, Transaction, Customer
 from app.data_structures import MinHeap
 
 
@@ -8,12 +8,36 @@ class CheckoutService:
     """Service for managing checkout and transactions"""
     
     def __init__(self):
+        self.customers = []
         self.cashiers = []
         self.transactions = []
         self.cashier_queue_heap = MinHeap()
-        self.initialize_cashiers(3)  # Initialize with 3 cashiers
+        self.initialize_cashiers(1)  # Initialize with 1 cashier
+        self.initialize_default_customers()
+        
+    def initialize_default_customers(self):
+        """Seed initial customers automatically"""
+        default_names = ["Ahmed", "Mohamed", "Sara", "Youssef", "Mariam"]
+        for name in default_names:
+            customer = Customer(name=name)
+            self.customers.append(customer)
+            
+    def add_customer(self, name, phone=None):
+        """Create a new customer"""
+        customer = Customer(name=name, phone=phone)
+        self.customers.append(customer)
+        return customer
+        
+    def get_all_customers(self):
+        return self.customers
+
+    def get_customer_by_id(self, customer_id):
+        for c in self.customers:
+            if c.id == customer_id:
+                return c
+        return None
     
-    def initialize_cashiers(self, count=3):
+    def initialize_cashiers(self, count=1):
         """Initialize cashiers"""
         for i in range(count):
             cashier = Cashier(f"Cashier-{i+1}")
@@ -50,12 +74,20 @@ class CheckoutService:
         cashier_id, _ = self.cashier_queue_heap.peek_min()
         return self.get_cashier_by_id(cashier_id)
     
-    def assign_customer_to_queue(self, customer):
+    def assign_customer_to_queue(self, customer_id):
         """
-        Assign customer to shortest queue
+        Assign customer to shortest queue/main queue
         Time Complexity: O(log n)
         """
+        customer = self.get_customer_by_id(customer_id)
+        if not customer:
+            return None
+            
         cashier = self.get_shortest_queue()
+        # If queue is empty, peek_min might raise or return none if not handled, so fallback to first cashier
+        if not cashier and self.cashiers:
+            cashier = self.cashiers[0]
+
         if cashier:
             cashier.add_customer_to_queue(customer)
             return cashier
@@ -69,12 +101,21 @@ class CheckoutService:
         cashier = self.get_cashier_by_id(cashier_id)
         if not cashier:
             return None
+            
+        # Dequeue the customer from the cashier's queue
+        processed_customer = cashier.process_customer()
         
         items = cart.get_items()
         total = cart.get_total_price()
         
         transaction = Transaction(cart.customer_id, items, total)
         transaction = cashier.process_transaction(transaction)
+        
+        # Update customer analytics
+        if cart.customer_id:
+            customer = self.get_customer_by_id(cart.customer_id)
+            if customer:
+                customer.add_transaction(total)
         
         self.transactions.append(transaction)
         cart.clear()

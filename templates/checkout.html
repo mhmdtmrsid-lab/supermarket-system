@@ -6,28 +6,86 @@
 <div class="checkout-container">
     <h2>Checkout System</h2>
 
-    <div class="checkout-grid">
-        <!-- Cashier Selection -->
+    <div class="checkout-grid" style="display: grid; grid-template-columns: 1fr 2fr; gap: 20px;">
+        <!-- Customer & Queue Management -->
         <div class="form-section">
-            <h3>Select Cashier</h3>
-            <select id="cashier-select" class="form-control">
-                <option value="">-- Select Cashier --</option>
-                {% for cashier in cashiers %}
-                <option value="{{ cashier.id }}">{{ cashier.name }} (Queue: {{ cashier.queue.size() }})</option>
-                {% endfor %}
-            </select>
-            <button class="btn btn-info" onclick="getShortestQueue()">Auto-Select Shortest Queue</button>
+            <h3>Customer Management</h3>
+
+            <!-- Create Customer -->
+            <div style="margin-bottom: 20px; padding: 10px; border: 1px solid #444; border-radius: 5px;">
+                <h4>New Customer</h4>
+                <div class="form-group">
+                    <input type="text" id="new-customer-name" class="form-control" placeholder="Customer Name" required
+                        style="margin-bottom: 10px;">
+                    <input type="text" id="new-customer-phone" class="form-control"
+                        placeholder="Phone Number (Optional)" style="margin-bottom: 10px;">
+                    <button class="btn btn-success" style="width: 100%;" onclick="createCustomer()">Create
+                        Customer</button>
+                </div>
+            </div>
+
+            <!-- Join Queue -->
+            <div style="margin-bottom: 20px; padding: 10px; border: 1px solid #444; border-radius: 5px;">
+                <h4>Join Queue</h4>
+                <div class="form-group">
+                    <select id="customer-select" class="form-control" style="margin-bottom: 10px;">
+                        <option value="">-- Select Customer --</option>
+                    </select>
+                    <button class="btn btn-primary" style="width: 100%;" onclick="joinQueue()">Join Queue</button>
+                </div>
+            </div>
+
+            <!-- Current Queue Visualization -->
+            <div style="padding: 10px; background: rgba(255,255,255,0.05); border-radius: 5px;">
+                <h4>Main Cashier Queue</h4>
+                <div id="queue-display" style="min-height: 100px;">
+                    Loading queue...
+                </div>
+            </div>
+
+            <!-- Hidden Cashier ID for compatibility -->
+            <input type="hidden" id="cashier-select" value="1">
+            <input type="hidden" id="active-customer-id" value="">
         </div>
 
         <!-- Transaction Form -->
         <div class="form-section">
-            <h3>Process Transaction</h3>
-            <div class="form-grid">
-                <input type="number" id="customer-id" placeholder="Customer ID" value="0">
-                <input type="number" id="product-id" placeholder="Product ID" required>
-                <input type="number" id="quantity" placeholder="Quantity" required>
-                <button class="btn btn-primary" onclick="processCheckout()">Process</button>
-                <button class="btn btn-danger" onclick="undoTransaction()">Undo Last</button>
+            <h3>Checkout Cart <span id="active-customer-display" style="font-size: 0.8em; color: #aaa;">(No Active
+                    Customer)</span></h3>
+
+            <!-- Add to Cart Form -->
+            <div class="form-grid" style="margin-bottom: 20px; grid-template-columns: 2fr 1fr 1fr;">
+                <input type="number" id="product-id" placeholder="Product ID" required min="1" class="form-control">
+                <input type="number" id="quantity" placeholder="Qty" required min="1" value="1" class="form-control">
+                <button class="btn btn-primary" onclick="addToCart()">Add to Cart</button>
+            </div>
+
+            <!-- Cart Display -->
+            <div class="cart-section" style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px;">
+                <table style="width: 100%; text-align: left; margin-bottom: 15px;">
+                    <thead>
+                        <tr style="border-bottom: 1px solid #ccc;">
+                            <th>Product</th>
+                            <th>Price</th>
+                            <th>Qty</th>
+                            <th>Total</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cart-table-body">
+                        <tr>
+                            <td colspan="5" style="text-align:center; padding: 10px;">Cart is empty</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h4 style="margin:0;">Total: <strong id="cart-total-display">$0.00</strong></h4>
+                    <div>
+                        <button class="btn btn-danger" onclick="undoTransaction()" style="margin-right: 10px;">Undo
+                            Last</button>
+                        <button class="btn btn-success" onclick="processCheckout()">Process Checkout</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -65,44 +123,252 @@
 </div>
 
 <script>
-    // Load cashiers status
+    let currentCart = [];
+    let currentCustomers = [];
+
+    // Load customers
+    function loadCustomers() {
+        fetch('/api/customers')
+            .then(res => res.json())
+            .then(data => {
+                const select = document.getElementById('customer-select');
+                select.innerHTML = '<option value="">-- Select Customer --</option>';
+                if (data.status === 'success') {
+                    currentCustomers = data.data;
+                    data.data.forEach(c => {
+                        select.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+                    });
+                }
+            });
+    }
+
+    // Create New Customer
+    function createCustomer() {
+        const name = document.getElementById('new-customer-name').value;
+        const phone = document.getElementById('new-customer-phone').value;
+
+        if (!name) {
+            alert('Customer name is required');
+            return;
+        }
+
+        fetch('/api/customers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, phone })
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    alert('Customer created successfully');
+                    document.getElementById('new-customer-name').value = '';
+                    document.getElementById('new-customer-phone').value = '';
+                    loadCustomers();
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            });
+    }
+
+    // Join Queue
+    function joinQueue() {
+        const customerId = document.getElementById('customer-select').value;
+        if (!customerId) {
+            alert('Please select a customer to join the queue');
+            return;
+        }
+
+        fetch(`/api/customers/${customerId}/join-queue`, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    document.getElementById('customer-select').value = '';
+                    loadCashiersStatus(); // refresh UI queue immediately
+                } else {
+                    alert('Error: ' + data.message);
+                }
+            });
+    }
+
+    // Load queue status
     function loadCashiersStatus() {
         fetch('/api/cashiers')
             .then(res => res.json())
             .then(data => {
                 const container = document.getElementById('cashiers-status');
-                container.innerHTML = '';
-                data.data.forEach(cashier => {
-                    container.innerHTML += `
-                <div class="cashier-card">
-                    <h4>${cashier.name}</h4>
-                    <p>Queue Length: <strong>${cashier.queue_length}</strong></p>
-                    <p>Transactions: <strong>${cashier.total_transactions}</strong></p>
-                    <p>Revenue: <strong>$${cashier.total_revenue.toFixed(2)}</strong></p>
-                    <p>Avg Transaction: <strong>$${cashier.average_transaction.toFixed(2)}</strong></p>
-                </div>
-            `;
-                });
+                const queueDisplay = document.getElementById('queue-display');
+
+                if (data.status === 'success' && data.data.length > 0) {
+                    const mainCashier = data.data[0]; // ONLY ONE CASHIER
+
+                    // Render Cashier Summary
+                    container.innerHTML = `
+                        <div class="cashier-card" style="width: 100%;">
+                            <h4>${mainCashier.name} (MAIN)</h4>
+                            <p>Queue Length: <strong>${mainCashier.queue_length}</strong></p>
+                            <p>Transactions: <strong>${mainCashier.total_transactions}</strong></p>
+                            <p>Revenue: <strong>$${mainCashier.total_revenue.toFixed(2)}</strong></p>
+                        </div>
+                    `;
+
+                    // Render Queue list
+                    let queueHtml = '';
+                    const qItems = mainCashier.queue_items || [];
+
+                    if (qItems.length === 0) {
+                        queueHtml = '<p style="padding: 10px; color: #888;">Queue is empty.</p>';
+                        document.getElementById('active-customer-id').value = '';
+                        document.getElementById('active-customer-display').innerHTML = `(No Active Customer)`;
+                    } else {
+                        queueHtml = '<ul style="list-style: none; padding: 0;">';
+                        qItems.forEach((c, index) => {
+                            if (index === 0) {
+                                // Active customer
+                                queueHtml += `<li style="padding: 8px; margin-bottom: 5px; background: #2ecc71; color: #fff; border-radius: 4px;">
+                                    <strong>CURRENT: ${c.name}</strong>
+                                </li>`;
+                                document.getElementById('active-customer-id').value = c.id;
+                                document.getElementById('active-customer-display').innerHTML = `(Processing: <span style="color:#2ecc71;font-weight:bold;">${c.name}</span>)`;
+                            } else {
+                                queueHtml += `<li style="padding: 5px; margin-bottom: 5px; background: rgba(0,0,0,0.2); border-radius: 4px;">
+                                    ${index + 1}. ${c.name}
+                                </li>`;
+                            }
+                        });
+                        queueHtml += '</ul>';
+                    }
+                    queueDisplay.innerHTML = queueHtml;
+                }
             });
     }
 
-    function getShortestQueue() {
-        fetch('/api/cashiers/shortest-queue')
+    function addToCart() {
+        const productIdStr = document.getElementById('product-id').value;
+        const quantityStr = document.getElementById('quantity').value;
+
+        if (!productIdStr || !quantityStr) {
+            alert('Please provide Product ID and Quantity');
+            return;
+        }
+
+        const productId = parseInt(productIdStr);
+        const quantity = parseInt(quantityStr);
+
+        if (quantity <= 0) {
+            alert('Quantity must be greater than 0');
+            return;
+        }
+
+        // Fetch product info to validate & get price
+        fetch(`/api/products/${productId}`)
             .then(res => res.json())
             .then(data => {
-                document.getElementById('cashier-select').value = data.data.id;
-                alert(`Shortest queue: ${data.data.name} (${data.data.queue_length} customers)`);
-            });
+                if (data.status !== 'success') {
+                    alert('Error: ' + data.message);
+                    return;
+                }
+                const product = data.data;
+
+                if (product.quantity < quantity) {
+                    alert(`Insufficient stock. Only ${product.quantity} available.`);
+                    return;
+                }
+
+                // Check if already in cart
+                const existing = currentCart.find(item => item.product_id === productId);
+                if (existing) {
+                    const newQty = existing.quantity + quantity;
+                    if (product.quantity < newQty) {
+                        alert(`Cannot add more. Assures stock limit of ${product.quantity}.`);
+                        return;
+                    }
+                    existing.quantity = newQty;
+                } else {
+                    currentCart.push({
+                        product_id: productId,
+                        name: product.name,
+                        price: product.price,
+                        quantity: quantity
+                    });
+                }
+
+                renderCart();
+                document.getElementById('product-id').value = '';
+                document.getElementById('quantity').value = '1';
+            })
+            .catch(err => alert('Error fetching product: ' + err));
+    }
+
+    function removeFromCart(productId) {
+        currentCart = currentCart.filter(item => item.product_id !== productId);
+        renderCart();
+    }
+
+    function updateCartQuantity(productId, newQty) {
+        newQty = parseInt(newQty);
+        if (newQty <= 0) {
+            removeFromCart(productId);
+            return;
+        }
+
+        // Still need to validate with server stock ideally, but we will just set it here to be lean.
+        const item = currentCart.find(i => i.product_id === productId);
+        if (item) {
+            item.quantity = newQty;
+            renderCart();
+        }
+    }
+
+    function renderCart() {
+        const tbody = document.getElementById('cart-table-body');
+        const totalDisplay = document.getElementById('cart-total-display');
+        tbody.innerHTML = '';
+
+        if (currentCart.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 10px;">Cart is empty</td></tr>';
+            totalDisplay.textContent = '$0.00';
+            return;
+        }
+
+        let total = 0;
+        currentCart.forEach(item => {
+            const itemTotal = item.price * item.quantity;
+            total += itemTotal;
+            tbody.innerHTML += `
+                <tr style="border-bottom: 1px solid #444;">
+                    <td style="padding: 5px;">${item.name} (#${item.product_id})</td>
+                    <td style="padding: 5px;">$${item.price.toFixed(2)}</td>
+                    <td style="padding: 5px;">
+                        <input type="number" value="${item.quantity}" min="1" 
+                            style="width: 60px; padding: 2px;"
+                            onchange="updateCartQuantity(${item.product_id}, this.value)">
+                    </td>
+                    <td style="padding: 5px;">$${itemTotal.toFixed(2)}</td>
+                    <td style="padding: 5px;">
+                        <button class="btn btn-sm btn-danger" onclick="removeFromCart(${item.product_id})">X</button>
+                    </td>
+                </tr>
+            `;
+        });
+        totalDisplay.textContent = '$' + total.toFixed(2);
     }
 
     function processCheckout() {
         const cashierId = document.getElementById('cashier-select').value;
-        const customerId = document.getElementById('customer-id').value || 0;
-        const productId = document.getElementById('product-id').value;
-        const quantity = document.getElementById('quantity').value;
+        const customerId = document.getElementById('active-customer-id').value;
 
-        if (!cashierId || !productId || !quantity) {
-            alert('Please fill all fields');
+        if (!cashierId) {
+            alert('Cashier not available.');
+            return;
+        }
+
+        if (!customerId) {
+            alert('Queue is empty. A customer must join the queue first!');
+            return;
+        }
+
+        if (currentCart.length === 0) {
+            alert('Cart is empty. Please add products.');
             return;
         }
 
@@ -112,18 +378,17 @@
             body: JSON.stringify({
                 cashier_id: cashierId,
                 customer_id: customerId,
-                product_id: productId,
-                quantity: quantity
+                cart_items: currentCart
             })
         })
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'success') {
                     alert('Checkout successful! Transaction ID: ' + data.data.id);
-                    document.getElementById('product-id').value = '';
-                    document.getElementById('quantity').value = '';
+                    currentCart = []; // Clear Cart
+                    renderCart();
                     loadTransactions();
-                    loadCashiersStatus();
+                    loadCashiersStatus(); // Repulls queue and removes dequeued customer
                 } else {
                     alert('Error: ' + data.message);
                 }
@@ -134,7 +399,11 @@
     function undoTransaction() {
         const cashierId = document.getElementById('cashier-select').value;
         if (!cashierId) {
-            alert('Please select a cashier');
+            alert('Please select a cashier to undo their last transaction.');
+            return;
+        }
+
+        if (!confirm('Are you sure you want to undo the last transaction for this cashier?')) {
             return;
         }
 
@@ -142,11 +411,14 @@
             .then(res => res.json())
             .then(data => {
                 if (data.status === 'success') {
-                    alert('Transaction undone!');
+                    alert(data.message || 'Transaction undone successfully!');
                     loadTransactions();
                     loadCashiersStatus();
+                } else {
+                    alert('Error: ' + data.message);
                 }
-            });
+            })
+            .catch(err => alert('Failed to Undo: ' + err));
     }
 
     function loadTransactions() {
@@ -173,6 +445,8 @@
     }
 
     // Initial load
+    loadCustomers();
+    renderCart();
     loadCashiersStatus();
     loadTransactions();
 
@@ -181,5 +455,8 @@
         loadCashiersStatus();
         loadTransactions();
     }, 5000);
+</script>
+loadTransactions();
+}, 5000);
 </script>
 {% endblock %}

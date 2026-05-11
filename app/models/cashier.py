@@ -110,13 +110,18 @@ class Cashier:
     
     def to_dict(self):
         """Convert to dictionary"""
+        q_items = []
+        for c in self.queue.items:
+            q_items.append(c.to_dict())
+            
         return {
             'id': self.id,
             'name': self.name,
             'queue_length': self.get_queue_length(),
             'total_transactions': self.total_transactions,
             'total_revenue': round(self.total_revenue, 2),
-            'average_transaction': round(self.get_average_transaction(), 2)
+            'average_transaction': round(self.get_average_transaction(), 2),
+            'queue_items': q_items
         }
     
     def __str__(self):

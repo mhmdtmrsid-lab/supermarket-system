@@ -493,3 +493,32 @@ input, select, textarea {
         padding: 0;
     }
 }
+/* ==================== Modals & Alerts ==================== */
+
+.modal {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modal-content {
+    background: white;
+    padding: 2rem;
+    border-radius: 8px;
+    width: 90%;
+    max-width: 500px;
+}
+
+.alert {
+    padding: 0.75rem;
+    border-radius: 4px;
+    font-weight: 500;
+}
+.alert-success { background: #d1fae5; color: #109e00; border: 1px solid #109e00; }
+.alert-danger { background: #fee2e2; color: #dc2626; border: 1px solid #dc2626; }
+.alert-warning { background: #fef3c7; color: #d97706; border: 1px solid #d97706; }
+.alert-info { background: #e0f2fe; color: #0284c7; border: 1px solid #0284c7; }

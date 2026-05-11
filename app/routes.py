@@ -55,18 +55,44 @@ def add_product():
     """Add a new product"""
     data = request.json
     try:
+        name = data.get('name', '').strip()
+        if not name:
+            return jsonify({'status': 'error', 'message': 'Product name cannot be empty'}), 400
+            
+        price = float(data.get('price', 0))
+        if price < 0:
+            return jsonify({'status': 'error', 'message': 'Price cannot be negative'}), 400
+            
+        quantity = int(data.get('quantity', 0))
+        if quantity < 0:
+            return jsonify({'status': 'error', 'message': 'Quantity cannot be negative'}), 400
+            
+        # Prevent duplicates
+        existing = current_app.inventory_service.search_product_by_name_exact(name)
+        if existing:
+            return jsonify({'status': 'error', 'message': f'Product "{name}" already exists'}), 400
+            
+        # Auto-generate barcode
+        barcode = current_app.inventory_service.generate_barcode()
+        
         product = Product(
-            barcode=data['barcode'],
-            name=data['name'],
-            price=float(data['price']),
-            quantity=int(data['quantity']),
+            barcode=barcode,
+            name=name,
+            price=price,
+            quantity=quantity,
             expiry_date=datetime.strptime(data.get('expiry_date', ''), '%Y-%m-%d') if data.get('expiry_date') else None
         )
         current_app.inventory_service.add_product(product)
         return jsonify({
             'status': 'success',
-            'data': product.to_dict()
+            'data': product.to_dict(),
+            'message': 'Product added successfully'
         }), 201
+    except ValueError as e:
+        return jsonify({
+            'status': 'error',
+            'message': 'Invalid data format. Please check your inputs.'
+        }), 400
     except Exception as e:
         return jsonify({
             'status': 'error',
@@ -87,11 +113,44 @@ def get_product(product_id):
 def update_product(product_id):
     """Update product"""
     data = request.json
+    
+    try:
+        if 'name' in data:
+            name = data['name'].strip()
+            if not name:
+                return jsonify({'status': 'error', 'message': 'Product name cannot be empty'}), 400
+            
+            # Check for name collisions excluding the current product
+            existing = current_app.inventory_service.search_product_by_name_exact(name)
+            if existing and existing.id != product_id:
+                return jsonify({'status': 'error', 'message': f'Product "{name}" already exists'}), 400
+            data['name'] = name
+            
+        if 'price' in data:
+            data['price'] = float(data['price'])
+            if data['price'] < 0:
+                return jsonify({'status': 'error', 'message': 'Price cannot be negative'}), 400
+            
+        if 'quantity' in data:
+            data['quantity'] = int(data['quantity'])
+            if data['quantity'] < 0:
+                return jsonify({'status': 'error', 'message': 'Quantity cannot be negative'}), 400
+            
+        if 'expiry_date' in data:
+            if data['expiry_date']:
+                data['expiry_date'] = datetime.strptime(data['expiry_date'], '%Y-%m-%d')
+            else:
+                data.pop('expiry_date') # Remove if empty to keep original or prevent crash
+            
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'Invalid data format'}), 400
+
     current_app.inventory_service.update_product(product_id, **data)
     product = current_app.inventory_service.get_product_by_id(product_id)
     return jsonify({
         'status': 'success',
-        'data': product.to_dict() if product else None
+        'data': product.to_dict() if product else None,
+        'message': 'Product updated successfully'
     })
 
 
@@ -155,6 +214,51 @@ def get_low_stock():
     })
 
 
+# ==================== API Routes - Customers ====================
+
+@api_bp.route('/customers', methods=['GET'])
+def get_customers():
+    """Get all customers"""
+    customers = current_app.checkout_service.get_all_customers()
+    return jsonify({
+        'status': 'success',
+        'data': [c.to_dict() for c in customers]
+    })
+
+@api_bp.route('/customers', methods=['POST'])
+def add_customer():
+    """Create a new customer"""
+    data = request.json
+    try:
+        name = data.get('name', '').strip()
+        if not name:
+            return jsonify({'status': 'error', 'message': 'Customer name cannot be empty'}), 400
+            
+        phone = data.get('phone', '').strip()
+        customer = current_app.checkout_service.add_customer(name, phone)
+        
+        return jsonify({
+            'status': 'success',
+            'data': customer.to_dict(),
+            'message': 'Customer created successfully'
+        }), 201
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 400
+
+@api_bp.route('/customers/<int:customer_id>/join-queue', methods=['POST'])
+def join_queue(customer_id):
+    """Customer joins the shortest/main queue"""
+    cashier = current_app.checkout_service.assign_customer_to_queue(customer_id)
+    if not cashier:
+        return jsonify({'status': 'error', 'message': 'Could not assign to queue. Invalid customer?'}), 400
+        
+    return jsonify({
+        'status': 'success',
+        'message': f'Joined queue for {cashier.name}',
+        'data': {'cashier_id': cashier.id, 'queue_length': cashier.get_queue_length()}
+    })
+
+
 # ==================== API Routes - Checkout ====================
 
 @api_bp.route('/cashiers', methods=['GET'])
@@ -181,35 +285,56 @@ def process_checkout():
     """Process checkout"""
     data = request.json
     try:
-        cashier_id = int(data['cashier_id'])
-        product_id = int(data['product_id'])
-        quantity = int(data['quantity'])
-        customer_id = int(data.get('customer_id', 0))
+        cashier_id = data.get('cashier_id')
+        if not cashier_id:
+            return jsonify({'status': 'error', 'message': 'Cashier ID is required'}), 400
+        cashier_id = int(cashier_id)
         
-        product = current_app.inventory_service.get_product_by_id(product_id)
-        if not product:
-            return jsonify({'status': 'error', 'message': 'Product not found'}), 404
+        customer_id = int(data.get('customer_id', 0)) or 0
+        cart_items = data.get('cart_items', [])
         
-        if product.quantity < quantity:
-            return jsonify({'status': 'error', 'message': 'Insufficient stock'}), 400
-        
+        if not cart_items:
+            return jsonify({'status': 'error', 'message': 'Cart is empty'}), 400
+            
         cart = Cart(customer_id)
-        cart.add_item(product, quantity)
         
+        # Validation Pass
+        for item in cart_items:
+            product_id = int(item['product_id'])
+            quantity = int(item['quantity'])
+            
+            if quantity <= 0:
+                return jsonify({'status': 'error', 'message': f'Invalid quantity for product ID {product_id}'}), 400
+                
+            product = current_app.inventory_service.get_product_by_id(product_id)
+            if not product:
+                return jsonify({'status': 'error', 'message': f'Product ID {product_id} not found'}), 404
+                
+            if product.quantity < quantity:
+                return jsonify({'status': 'error', 'message': f'Insufficient stock for {product.name}'}), 400
+                
+            cart.add_item(product, quantity)
+        
+        # Process transaction
         transaction = current_app.checkout_service.process_checkout(cashier_id, cart)
-        
-        # Update product stock
-        product.update_stock(-quantity)
-        
+        if not transaction:
+            return jsonify({'status': 'error', 'message': 'Failed to process transaction. Invalid cashier?'}), 400
+            
+        # Update product stock & analytics
+        for item in transaction.items:
+            product = item.product
+            product.quantity -= item.quantity
+            product.sales_count += item.quantity
+            product.total_revenue += item.get_total_price()
+            
         return jsonify({
             'status': 'success',
             'data': transaction.to_dict()
         }), 201
+    except ValueError:
+        return jsonify({'status': 'error', 'message': 'Invalid data format'}), 400
     except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 400
+        return jsonify({'status': 'error', 'message': str(e)}), 500
 
 
 @api_bp.route('/checkout/undo/<int:cashier_id>', methods=['POST'])
@@ -218,9 +343,18 @@ def undo_checkout(cashier_id):
     transaction = current_app.checkout_service.undo_last_transaction(cashier_id)
     if not transaction:
         return jsonify({'status': 'error', 'message': 'No transaction to undo'}), 404
+        
+    # Restore product inventory
+    for item in transaction.items:
+        product = item.product
+        product.quantity += item.quantity
+        product.sales_count = max(0, product.sales_count - item.quantity)
+        product.total_revenue = max(0.0, product.total_revenue - item.get_total_price())
+        
     return jsonify({
         'status': 'success',
-        'data': transaction.to_dict()
+        'data': transaction.to_dict(),
+        'message': f'Transaction #{transaction.id} undone successfully'
     })
 
 

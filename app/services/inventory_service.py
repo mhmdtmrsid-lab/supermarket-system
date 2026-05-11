@@ -48,8 +48,34 @@ class InventoryService:
         Search product by name using Linear Search
         Time Complexity: O(n)
         """
+        if not name:
+            return None
         index = linear_search_by_key(self.products, name.lower(), lambda p: p.name.lower())
         return self.products[index] if index != -1 else None
+        
+    def search_product_by_name_exact(self, name):
+        """
+        Check for exact name match (case-insensitive) to prevent duplicates
+        """
+        if not name:
+            return None
+        name_lower = name.strip().lower()
+        for p in self.products:
+            if p.name.strip().lower() == name_lower:
+                return p
+        return None
+
+    def generate_barcode(self):
+        """Generate a sequential 3-digit barcode like 001, 002..."""
+        max_barcode = 0
+        for p in self.products:
+            try:
+                bc = int(p.barcode)
+                if bc > max_barcode:
+                    max_barcode = bc
+            except ValueError:
+                pass
+        return f"{max_barcode + 1:03d}"
     
     def get_all_products(self):
         """Get all products"""
